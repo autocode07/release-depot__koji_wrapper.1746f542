@@ -26,8 +26,9 @@ class KojiTag(KojiWrapper):
 
     @tag.setter
     def tag(self, tag):
-        if validate_required(tag):
-            self.__tag = tag
+        """TODO: Implement this function"""
+        if validate_str_or_list(tag):
+            self.__tag = convert_to_list(tag)
 
     @property
     def nvr_blacklist(self):
