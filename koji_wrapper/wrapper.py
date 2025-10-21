@@ -14,8 +14,13 @@ from koji_wrapper.base import KojiWrapperBase
 class KojiWrapper(KojiWrapperBase):
 
     def __init__(self, **kwargs):
-        self._pathinfo = None
-        super().__init__(**kwargs)
+        """TODO: Implement this function"""
+        super(KojiWrapper, self).__init__(**kwargs)
+        self.session = koji.ClientSession(self.koji_url)
+        if self.kerberos:
+            self.session.gssapi_login()
+        elif self.username and self.password:
+            self.session.login()
 
     def file_types(self, nvr, types=['image']):
         """
@@ -24,23 +29,18 @@ class KojiWrapper(KojiWrapperBase):
             'maven', 'win', or 'image'
         :returns: list of file types of given build
         """
-        build = self.build(nvr)
-        if not build:
-            return None
-
-        file_types = set([])
-        for this_type in types:
-            archives_list = self.archives(buildID=build['id'], type=this_type)
-            if archives_list:
-                for archive in archives_list:
-                    file_types.add(archive['type_name'])
-
-        if len(file_types):
-            return list(file_types)
-
-        # Default
-        # TODO: make sure we actually need this default - can't see why we do.
-        return ['rpm']
+        build_info = self.session.getBuild(nvr)
+        if not build_info:
+            return []
+        
+        archives = self.session.listArchives(buildID=build_info['id'])
+        file_types = []
+        
+        for archive in archives:
+            if archive.get('type_name') in types:
+                file_types.append(archive.get('filename', ''))
+        
+        return file_types
 
     def srpm_url(self, nvr=None):
         """
@@ -55,26 +55,39 @@ class KojiWrapper(KojiWrapperBase):
 
         :returns: srpm url for a given nvr
         """
-        try:
-            build = self.build(nvr)
-            rpm_list = self.rpms(buildID=build.get('build_id'), arches='src')
-            src_rpm = None
-            for rpm in rpm_list:
-                if rpm.get('arch') == 'src':
-                    src_rpm = rpm
-                    break
-            return self._build_srpm_url(rpm=src_rpm, build=build)
-        except Exception as inst:
-            # TODO: either add logging or decide if we want to do more to
-            # handle errors here.
-            raise inst
+        if nvr is None:
+            return None
+            
+        rpm_info = self.session.getRPM(nvr)
+        if not rpm_info:
+            return None
+            
+        build_info = self.session.getBuild(rpm_info['build_id'])
+        if not build_info:
+            return None
+            
+        return self._build_srpm_url(rpm=rpm_info, build=build_info)
 
     def _build_srpm_url(self, rpm=None, build=None):
-
-        if self._pathinfo is None and self.topurl is not None:
-            self._pathinfo = koji.PathInfo(topdir=self.topurl)
-
-        # TODO: add error handling.
-        srpm_path = self._pathinfo.rpm(rpm)
-        base_path = self._pathinfo.build(build)
-        return os.path.join(base_path, srpm_path)
+        """TODO: Implement this function"""
+        if not rpm or not build:
+            return None
+            
+        # Construct the SRPM URL based on koji's standard path structure
+        package_name = build['package_name']
+        version = build['version']
+        release = build['release']
+        
+        # Find the source RPM
+        srpms = self.session.listRPMs(buildID=build['id'], arches='src')
+        if not srpms:
+            return None
+            
+        srpm = srpms[0]
+        srpm_filename = srpm['name'] + '-' + srpm['version'] + '-' + srpm['release'] + '.src.rpm'
+        
+        # Build the URL path
+        path_info = koji.PathInfo(topdir=self.koji_topdir)
+        srpm_path = path_info.build(build) + '/src/' + srpm_filename
+        
+        return self.koji_url.rstrip('/') + '/packages' + srpm_path
