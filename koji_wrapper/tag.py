@@ -50,8 +50,10 @@ class KojiTag(KojiWrapper):
             self.__blacklist = convert_to_list(blacklist)
 
     @property
+    @property
     def tagged_list(self):
         """:param tagged_list: tagged_list of builds."""
+        """TODO: Implement this function"""
         return self.__tagged_list
 
     @tagged_list.setter
